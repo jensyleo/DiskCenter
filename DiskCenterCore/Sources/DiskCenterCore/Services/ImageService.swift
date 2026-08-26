@@ -151,6 +151,7 @@ public struct ImageService: Sendable {
         try? outHandle.close()
 
         guard ddProcess.terminationStatus == 0, compressor.terminationStatus == 0 else {
+            try? FileManager.default.removeItem(at: destination)
             throw ImageServiceError.ddFailed(
                 "dd exited \(ddProcess.terminationStatus), \(compressor.executableURL?.lastPathComponent ?? "compressor") exited \(compressor.terminationStatus)"
             )

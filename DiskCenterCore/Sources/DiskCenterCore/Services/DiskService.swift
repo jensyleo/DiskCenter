@@ -31,7 +31,23 @@ public struct DiskService: Sendable {
         // whole disk backs the running system. Per-disk `Bootable`/`OSInternal`
         // flags are unreliable on APFS — the boot container reports Bootable=false
         // at the whole-container level (see `systemWholeDiskID`).
-        let systemDiskID = try? systemWholeDiskID()
+        //
+        // SECURITY: `diskutil info -plist` is documented (see `ProcessRunner`) to
+        // intermittently fail or return incomplete output under concurrent
+        // invocation. If `systemWholeDiskID()` fails or can't resolve an answer,
+        // we must fail CLOSED — treat every disk as a possible system disk —
+        // rather than silently resolving to `nil` and letting `diskID == nil`
+        // be false for every disk, which would let the real boot disk slip past
+        // the "never a destructive target" check.
+        let systemDiskID: String?
+        let systemDiskUnknown: Bool
+        do {
+            systemDiskID = try systemWholeDiskID()
+            systemDiskUnknown = systemDiskID == nil
+        } catch {
+            systemDiskID = nil
+            systemDiskUnknown = true
+        }
 
         return wholeDiskIDs.map { diskID in
             let info = try? runPlist(["info", "-plist", diskID])
@@ -40,7 +56,7 @@ public struct DiskService: Sendable {
                 id: diskID,
                 info: info,
                 partitions: volumes,
-                isSystemDisk: diskID == systemDiskID
+                isSystemDisk: systemDiskUnknown || diskID == systemDiskID
             )
         }
     }

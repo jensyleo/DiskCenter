@@ -33,9 +33,12 @@ enum SudoRelaunch {
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: "/usr/bin/sudo")
                 // -S: read password from stdin · -k: ignore cached creds · -p "":
-                // no prompt text. Then launch the app detached as root.
+                // no prompt text. Then launch the app detached as root. `exec` is
+                // escaped for the single-quoted shell string in case the install
+                // path ever contains a quote.
+                let escapedExec = exec.replacingOccurrences(of: "'", with: "'\\''")
                 process.arguments = ["-S", "-k", "-p", "", "/bin/bash", "-c",
-                                     "nohup '\(exec)' >/dev/null 2>&1 &"]
+                                     "nohup '\(escapedExec)' >/dev/null 2>&1 &"]
                 let stdin = Pipe(), stderr = Pipe()
                 process.standardInput = stdin
                 process.standardError = stderr

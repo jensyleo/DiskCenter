@@ -194,6 +194,26 @@ private final class Counter: @unchecked Sendable {
         #expect(!disk.isVirtual)
     }
 
+    @Test func listDisksFailsClosedWhenSystemDiskCannotBeDetermined() throws {
+        // Security regression: `diskutil info -plist /` is documented to
+        // intermittently fail under concurrent invocation (see
+        // ProcessRunnerTests). If systemWholeDiskID() can't be resolved,
+        // listDisks() must mark EVERY disk as a possible system disk rather
+        // than silently treating none of them as one — the latter would let
+        // the real boot disk slip past "never a destructive target" checks.
+        let runner = ProcessRunner.stub { _, arguments in
+            if arguments == ["list", "-plist"] {
+                return ProcessResult(exitCode: 0, standardOutput: Data(listPlistXML.utf8), standardError: Data())
+            }
+            // Every `diskutil info -plist ...` call fails, including the one
+            // for "/" that systemWholeDiskID() depends on.
+            return ProcessResult(exitCode: 1, standardOutput: Data(), standardError: Data("boom".utf8))
+        }
+        let disks = try DiskService(runner: runner).listDisks()
+        #expect(!disks.isEmpty)
+        #expect(disks.allSatisfy { $0.isSystemDisk })
+    }
+
     @Test func systemWholeDiskIDResolvesThroughPhysicalStore() throws {
         // "/" → APFSPhysicalStores[0] (disk0s2) → ParentWholeDisk (disk0).
         let rootPlist = plistData([
