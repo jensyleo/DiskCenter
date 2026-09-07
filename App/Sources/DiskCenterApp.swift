@@ -28,12 +28,18 @@ struct DiskCenterApp: App {
                 Button("About DiskCenter") { showAboutPanel() }
             }
             CommandGroup(replacing: .help) {
-                Button("DiskCenter Help") { showHelp() }
+                HelpMenuButton()
             }
         }
 
         Settings {
             SettingsView(settings: settings, availableDisks: disksModel.disks)
+        }
+
+        // A single window (not a WindowGroup): reopening brings the existing
+        // one to the front instead of duplicating it.
+        Window("DiskCenter Help", id: "help") {
+            HelpView()
         }
     }
 }
@@ -86,25 +92,9 @@ func showAboutPanel() {
     NSApp.activate(ignoringOtherApps: true)
 }
 
-/// Brief technical help, in the style of the other apps (an NSAlert, not a window).
-@MainActor
-func showHelp() {
-    let alert = NSAlert()
-    alert.messageText = "How DiskCenter works"
-    alert.informativeText = """
-    DiskCenter inspects and manages storage devices through the system's own \
-    tools (diskutil, dd, hdiutil…), so operations are transparent and never \
-    a memorized command — every action shows its exact command before running.
-
-    • Read-only: Dashboard, disk explorer, SMART, mount/unmount.
-    • Safe writes: Create Image (with checksum + optional compression), \
-    Backup GPT, Benchmark.
-    • Destructive (behind a red confirmation screen): Secure Erase, Restore \
-    Image, Clone Disk, Create Bootable USB, Repair Disk.
-    • The system/boot disk is never offered as a destructive target.
-    • Logs are tamper-evident (hash-chained) for chain-of-custody purposes.
-
-    Free software under the GNU GPL v3.0 — with no warranty.
-    """
-    alert.runModal()
+private struct HelpMenuButton: View {
+    @Environment(\.openWindow) private var openWindow
+    var body: some View {
+        Button("DiskCenter Help") { openWindow(id: "help") }
+    }
 }
