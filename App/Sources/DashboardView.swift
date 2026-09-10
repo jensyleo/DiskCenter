@@ -105,41 +105,52 @@ private struct RecentsSection: View {
     private let historyService = HistoryService()
 
     var body: some View {
-        if !entries.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("Recent Activity").font(.headline)
-                    Spacer()
-                    Button("Clear") {
-                        historyService.clear()
-                        entries = []
-                    }
-                    .buttonStyle(.borderless)
-                    .font(.caption)
-                }
-                VStack(spacing: 0) {
-                    ForEach(entries) { entry in
-                        HStack {
-                            Text(entry.kind.rawValue)
-                                .font(.caption2.bold())
-                                .foregroundStyle(.secondary)
-                                .frame(width: 90, alignment: .leading)
-                            Text(entry.label)
-                            Spacer()
-                            Text(entry.date.formatted(date: .abbreviated, time: .shortened))
-                                .font(.caption).foregroundStyle(.secondary)
+        // `.onAppear` lives on this always-present `VStack`, not inside the
+        // conditional branch below. `Group` was tried first, but `Group` is a
+        // transparent pass-through: when its single child is an `if` with no
+        // `else` and the condition is false, `Group` itself resolves to
+        // nothing in the render tree, so `onAppear` still doesn't fire —
+        // same underlying issue as the original `EmptyView().onAppear`. A
+        // real layout container (`VStack`) always exists as its own view
+        // even when empty, so its lifecycle events fire reliably. This left
+        // "Recent Activity" permanently empty on first launch even when
+        // history entries already existed (found via manual QA, 2026-09-09;
+        // the `Group` attempt was verified to still reproduce it).
+        VStack(spacing: 0) {
+            if !entries.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Recent Activity").font(.headline)
+                        Spacer()
+                        Button("Clear") {
+                            historyService.clear()
+                            entries = []
                         }
-                        .padding(.vertical, 4)
-                        Divider()
+                        .buttonStyle(.borderless)
+                        .font(.caption)
                     }
+                    VStack(spacing: 0) {
+                        ForEach(entries) { entry in
+                            HStack {
+                                Text(entry.kind.rawValue)
+                                    .font(.caption2.bold())
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 90, alignment: .leading)
+                                Text(entry.label)
+                                Spacer()
+                                Text(entry.date.formatted(date: .abbreviated, time: .shortened))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            .padding(.vertical, 4)
+                            Divider()
+                        }
+                    }
+                    .padding(12)
+                    .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
                 }
-                .padding(12)
-                .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
             }
-            .onAppear { entries = historyService.fetchAll() }
-        } else {
-            EmptyView().onAppear { entries = historyService.fetchAll() }
         }
+        .onAppear { entries = historyService.fetchAll() }
     }
 }
 
