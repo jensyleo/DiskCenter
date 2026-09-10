@@ -34,6 +34,18 @@ struct EraseSetupView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
 
+            if !setup.warnings.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(setup.warnings, id: \.self) { warning in
+                        Label(warning, systemImage: "exclamationmark.circle")
+                            .font(.caption)
+                    }
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+            }
+
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
                 GridRow {
                     Text("Model").foregroundStyle(.secondary)

@@ -15,6 +15,7 @@ struct CloneSetupView: View {
     @Bindable var setup: CloneSetup
     let onConfirm: () -> Void
     let onCancel: () -> Void
+    let onDestinationChanged: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -45,11 +46,24 @@ struct CloneSetupView: View {
                         .tag(Optional(disk))
                 }
             }
+            .onChange(of: setup.selectedDestination) { onDestinationChanged() }
 
             if let destination = setup.selectedDestination {
                 Text("Device path: \(destination.rawDevicePath)")
                     .font(.system(.caption, design: .monospaced))
                     .foregroundStyle(.secondary)
+            }
+
+            if !setup.warnings.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(setup.warnings, id: \.self) { warning in
+                        Label(warning, systemImage: "exclamationmark.circle")
+                            .font(.caption)
+                    }
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
             }
 
             Text("Type the destination identifier or **ERASE** to confirm:")

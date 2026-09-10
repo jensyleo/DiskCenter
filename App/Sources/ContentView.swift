@@ -95,7 +95,8 @@ struct ContentView: View {
             CloneSetupView(
                 setup: setup,
                 onConfirm: { operations.confirmCloneSetup() },
-                onCancel: { operations.cancelCloneSetup() }
+                onCancel: { operations.cancelCloneSetup() },
+                onDestinationChanged: { operations.refreshCloneWarnings() }
             )
         }
         .sheet(item: Binding(

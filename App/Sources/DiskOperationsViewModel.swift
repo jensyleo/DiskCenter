@@ -56,6 +56,11 @@ final class EraseSetup: Identifiable {
     let allowedLevels: [EraseLevel]
     var selectedLevel: EraseLevel
     var confirmationText = ""
+    /// Best-effort advisories (local APFS snapshots that would be discarded,
+    /// processes holding a volume open) computed once against `disk` at setup
+    /// time — informational, never blocks confirmation. See
+    /// `ValidationService.checkForLocalSnapshots`/`processesHoldingOpen`.
+    var warnings: [String] = []
 
     init(disk: Disk, allowedLevels: [EraseLevel]) {
         self.disk = disk
@@ -89,6 +94,10 @@ final class CloneSetup: Identifiable {
     let availableDestinations: [Disk]
     var selectedDestination: Disk?
     var confirmationText = ""
+    /// Best-effort advisories for the currently-selected destination —
+    /// recomputed whenever the user picks a different destination disk. See
+    /// `EraseSetup.warnings`.
+    var warnings: [String] = []
 
     init(source: CloneSourceKind, availableDestinations: [Disk]) {
         self.source = source
@@ -224,7 +233,32 @@ final class DiskOperationsViewModel {
             setupError = "\(error)"
             return
         }
-        eraseSetup = EraseSetup(disk: disk, allowedLevels: eraseService.allowedLevels(for: disk.mediaKind))
+        let setup = EraseSetup(disk: disk, allowedLevels: eraseService.allowedLevels(for: disk.mediaKind))
+        setup.warnings = destructiveWarnings(for: disk)
+        eraseSetup = setup
+    }
+
+    /// Best-effort advisories (spec §6): local APFS snapshots on any of
+    /// `disk`'s mounted volumes that a destructive operation would silently
+    /// discard, and processes currently holding one of those volumes open.
+    /// Never blocks — `ValidationService`'s own doc comments call both checks
+    /// informational, since a snapshot existing or a process having a handle
+    /// open isn't by itself unsafe (e.g. already backed up elsewhere). Errors
+    /// from either check are swallowed: this is advisory, not a gate.
+    func destructiveWarnings(for disk: Disk) -> [String] {
+        var warnings: [String] = []
+        for volume in disk.partitions where volume.isMounted {
+            if let names = try? validationService.checkForLocalSnapshots(volumeID: volume.id), !names.isEmpty {
+                let list = names.joined(separator: ", ")
+                warnings.append("\(volume.volumeName ?? volume.id) has local snapshot(s) that will be lost: \(list)")
+            }
+            if let mountPoint = volume.mountPoint,
+               let holders = try? validationService.processesHoldingOpen(mountPoint: mountPoint), !holders.isEmpty {
+                let list = holders.map { "\($0.command) (\($0.pid))" }.joined(separator: ", ")
+                warnings.append("\(volume.volumeName ?? volume.id) is currently in use by: \(list)")
+            }
+        }
+        return warnings
     }
 
     func cancelEraseSetup() {
@@ -254,7 +288,9 @@ final class DiskOperationsViewModel {
             setupError = "No non-system disks available as a restore destination."
             return
         }
-        cloneSetup = CloneSetup(source: .imageFile(source, sizeBytes: size), availableDestinations: destinations)
+        let setup = CloneSetup(source: .imageFile(source, sizeBytes: size), availableDestinations: destinations)
+        if let destination = setup.selectedDestination { setup.warnings = destructiveWarnings(for: destination) }
+        cloneSetup = setup
     }
 
     /// Step 1 of Clone Disk: `source` is fixed (the disk the user clicked
@@ -267,7 +303,17 @@ final class DiskOperationsViewModel {
             setupError = "No other non-system disks available as a clone destination."
             return
         }
-        cloneSetup = CloneSetup(source: .disk(source), availableDestinations: destinations)
+        let setup = CloneSetup(source: .disk(source), availableDestinations: destinations)
+        if let destination = setup.selectedDestination { setup.warnings = destructiveWarnings(for: destination) }
+        cloneSetup = setup
+    }
+
+    /// Called from `CloneSetupView` whenever the user picks a different
+    /// destination in the picker — the advisories are per-destination, so
+    /// they must be recomputed rather than staying from whatever was first.
+    func refreshCloneWarnings() {
+        guard let setup = cloneSetup, let destination = setup.selectedDestination else { return }
+        setup.warnings = destructiveWarnings(for: destination)
     }
 
     /// Step 1 of Create Bootable USB: pick the source ISO/image, then the
@@ -282,7 +328,9 @@ final class DiskOperationsViewModel {
             setupError = "No non-system disks available to write the USB to."
             return
         }
-        cloneSetup = CloneSetup(source: .bootableUSB(source, sizeBytes: size), availableDestinations: destinations)
+        let setup = CloneSetup(source: .bootableUSB(source, sizeBytes: size), availableDestinations: destinations)
+        if let destination = setup.selectedDestination { setup.warnings = destructiveWarnings(for: destination) }
+        cloneSetup = setup
     }
 
     func cancelCloneSetup() {
