@@ -1,0 +1,77 @@
+// DiskCenter — a disk administration center for macOS.
+// Copyright (C) 2026 Jensy Leonardo Martínez Cruz
+//
+// This program is free software under the GNU General Public License v3.0
+// or later. It comes with ABSOLUTELY NO WARRANTY. See the LICENSE file.
+
+import AppKit
+import DiskCenterCore
+
+/// Standalone verification tools: image checksum and log hash-chain check.
+/// Both are read-only.
+@MainActor
+enum Verification {
+    static func verifyImage() {
+        let panel = NSOpenPanel()
+        panel.message = "Choose a disk image to verify"
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 360, height: 24))
+        field.placeholderString = "Expected SHA256 (optional)"
+        let ask = NSAlert()
+        ask.messageText = "Verify \(url.lastPathComponent)"
+        ask.informativeText = "Computes the SHA256 of the file. Paste an expected checksum to compare, or leave empty to just compute it."
+        ask.accessoryView = field
+        ask.addButton(withTitle: "Verify")
+        ask.addButton(withTitle: "Cancel")
+        guard ask.runModal() == .alertFirstButtonReturn else { return }
+        let expected = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        Task {
+            let result: Result<String, Error> = await Task.detached {
+                Result { try ChecksumService().digest(of: url, algorithm: .sha256) }
+            }.value
+            let alert = NSAlert()
+            switch result {
+            case .success(let hex):
+                if expected.isEmpty {
+                    alert.messageText = "SHA256 computed"
+                    alert.informativeText = hex
+                } else if hex.caseInsensitiveCompare(expected) == .orderedSame {
+                    alert.messageText = "Checksum matches"
+                    alert.informativeText = hex
+                } else {
+                    alert.alertStyle = .critical
+                    alert.messageText = "Checksum does NOT match"
+                    alert.informativeText = "Expected: \(expected)\nActual:   \(hex)"
+                }
+            case .failure(let error):
+                alert.alertStyle = .warning
+                alert.messageText = "Could not read the file"
+                alert.informativeText = error.localizedDescription
+            }
+            alert.runModal()
+        }
+    }
+
+    static func verifyLogs() {
+        Task {
+            let results = await Task.detached { LoggerService().verifyAllLogs() }.value
+            let alert = NSAlert()
+            if results.isEmpty {
+                alert.messageText = "No logs yet"
+                alert.informativeText = "Nothing has been logged on this Mac."
+            } else if results.allSatisfy(\.intact) {
+                alert.messageText = "Log chain intact"
+                alert.informativeText = "\(results.count) log file(s) verified; no line was altered, deleted or reordered."
+            } else {
+                alert.alertStyle = .critical
+                alert.messageText = "Log chain broken"
+                alert.informativeText = "Tampering or corruption detected in:\n"
+                    + results.filter { !$0.intact }.map(\.name).joined(separator: "\n")
+            }
+            alert.runModal()
+        }
+    }
+}

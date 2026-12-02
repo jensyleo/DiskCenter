@@ -66,6 +66,9 @@ struct ContentView: View {
                         operations.beginCreateBootableUSBSetup(availableDisks: model.disks)
                     }
                     Divider()
+                    Button("Verify Image Checksum…") { Verification.verifyImage() }
+                    Button("Verify Log Integrity") { Verification.verifyLogs() }
+                    Divider()
                     if getuid() != 0 {
                         Button("Run as Administrator…") {
                             showAdminSheet = true
