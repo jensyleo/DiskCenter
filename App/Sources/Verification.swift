@@ -74,4 +74,26 @@ enum Verification {
             alert.runModal()
         }
     }
+
+    static func exportReport(for disk: Disk) {
+        guard let url = SavePanel.pickDestination(suggestedName: "DiskCenter-\(disk.id)-report.html") else { return }
+        Task {
+            let outcome: Result<Void, Error> = await Task.detached {
+                let smart = try? SMARTService().info(for: disk.id)
+                let html = DiskReport.html(disk: disk, smart: smart)
+                return Result { try html.write(to: url, atomically: true, encoding: .utf8) }
+            }.value
+            let alert = NSAlert()
+            switch outcome {
+            case .success:
+                alert.messageText = "Report saved"
+                alert.informativeText = url.path
+            case .failure(let error):
+                alert.alertStyle = .warning
+                alert.messageText = "Could not save the report"
+                alert.informativeText = error.localizedDescription
+            }
+            alert.runModal()
+        }
+    }
 }

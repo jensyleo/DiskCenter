@@ -311,6 +311,13 @@ private struct DiskOperationsRow: View {
                 .help("Copy this disk to another disk, overwriting it (source is read-only, even the system disk)")
 
                 Button {
+                    Verification.exportReport(for: disk)
+                } label: {
+                    Label("Export Report…", systemImage: "doc.text")
+                }
+                .help("Save a tamper-evident HTML report of this disk (read-only)")
+
+                Button {
                     operations.beginVerifyDisk(diskID: disk.id, label: disk.model ?? disk.id)
                 } label: {
                     Label("Verify Disk", systemImage: "checkmark.seal")
