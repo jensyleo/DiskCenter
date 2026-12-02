@@ -128,7 +128,10 @@ struct ContentView: View {
         .overlay {
             if model.isLoading { ProgressView() }
         }
-        .task { await model.refresh() }
+        .task {
+            model.startWatchingMounts()
+            await model.refresh()
+        }
         .task {
             // Once per launch is enough — logs rotate daily, so pruning more
             // often than that has no effect. Applies Settings ▸ Logs' "keep

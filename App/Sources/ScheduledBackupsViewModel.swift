@@ -58,6 +58,7 @@ final class ScheduledBackupsViewModel {
                 logger.log("Scheduled GPT backup of \(disk.id) succeeded: \(destination.path)")
             } catch {
                 logger.log("Scheduled GPT backup of \(disk.id) failed: \(error)")
+                DiskNotifier.shared.notifyBackupFailed(diskID: disk.id, reason: "\(error)")
             }
         }
         refresh()

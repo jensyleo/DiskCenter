@@ -20,6 +20,9 @@ settings:
 packages:
   DiskCenterCore:
     path: DiskCenterCore
+  SignalCore:
+    url: https://github.com/jensyleo/SignalCore.git
+    from: 1.0.0
 
 targets:
   DiskCenter:
@@ -34,6 +37,8 @@ targets:
     dependencies:
       - package: DiskCenterCore
         product: DiskCenterCore
+      - package: SignalCore
+        product: SignalCore
     info:
       path: App/Resources/Info.plist
       properties:
