@@ -15,6 +15,10 @@ struct DiskCenterApp: App {
     /// can also see the live disk list (for the scheduled-backup disk picker).
     @State private var disksModel = DisksViewModel()
 
+    init() {
+        SingleInstance.enforceOrExit()
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView(model: disksModel)
@@ -29,6 +33,8 @@ struct DiskCenterApp: App {
             }
             CommandGroup(replacing: .help) {
                 HelpMenuButton()
+                Divider()
+                Button("Uninstall DiskCenter…") { Uninstaller.confirmAndUninstall() }
             }
         }
 
