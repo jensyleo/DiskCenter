@@ -34,6 +34,7 @@ struct DiskCenterApp: App {
             CommandGroup(replacing: .help) {
                 HelpMenuButton()
                 Divider()
+                EventsMenuButton()
                 Button("Uninstall DiskCenter…") { Uninstaller.confirmAndUninstall() }
             }
         }
@@ -46,6 +47,10 @@ struct DiskCenterApp: App {
         // one to the front instead of duplicating it.
         Window("DiskCenter Help", id: "help") {
             HelpView()
+        }
+
+        Window("Disk Events", id: "events") {
+            DiskEventLogView()
         }
     }
 }
@@ -102,5 +107,13 @@ private struct HelpMenuButton: View {
     @Environment(\.openWindow) private var openWindow
     var body: some View {
         Button("DiskCenter Help") { openWindow(id: "help") }
+    }
+}
+
+private struct EventsMenuButton: View {
+    @Environment(\.openWindow) private var openWindow
+    var body: some View {
+        Button("Disk Events") { openWindow(id: "events") }
+            .keyboardShortcut("l", modifiers: [.command, .option])
     }
 }

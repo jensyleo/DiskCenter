@@ -32,8 +32,14 @@ final class DisksViewModel {
         guard mountObservers.isEmpty else { return }
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification] {
-            mountObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            let mounted = name == NSWorkspace.didMountNotification
+            mountObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                let path = (note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL)?.path ?? "a volume"
                 Task { @MainActor in
+                    DiskEventLog.shared.record(
+                        title: mounted ? "Volume Mounted" : "Volume Unmounted",
+                        detail: path,
+                        symbol: mounted ? "externaldrive.fill.badge.checkmark" : "eject")
                     // Let diskutil settle before re-reading.
                     try? await Task.sleep(for: .seconds(1))
                     await self?.refresh()

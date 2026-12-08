@@ -23,6 +23,7 @@ final class DiskNotifier {
     private var reportedFailing: Set<String> = []
 
     private func fire(_ name: String, subject: String, title: String, body: String, symbol: String) {
+        DiskEventLog.shared.record(title: title, detail: body.replacingOccurrences(of: "\n", with: " · "), symbol: symbol)
         let event = NotificationEvent(
             name: name, subject: subject, category: "Disks",
             title: title, body: body, icon: .symbol(symbol)
