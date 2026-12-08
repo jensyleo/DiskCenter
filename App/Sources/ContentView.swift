@@ -66,6 +66,9 @@ struct ContentView: View {
                         operations.beginCreateBootableUSBSetup(availableDisks: model.disks)
                     }
                     Divider()
+                    Button("Verify Image Checksum…") { Verification.verifyImage() }
+                    Button("Verify Log Integrity") { Verification.verifyLogs() }
+                    Divider()
                     if getuid() != 0 {
                         Button("Run as Administrator…") {
                             showAdminSheet = true
@@ -125,7 +128,10 @@ struct ContentView: View {
         .overlay {
             if model.isLoading { ProgressView() }
         }
-        .task { await model.refresh() }
+        .task {
+            model.startWatchingMounts()
+            await model.refresh()
+        }
         .task {
             // Once per launch is enough — logs rotate daily, so pruning more
             // often than that has no effect. Applies Settings ▸ Logs' "keep
@@ -306,6 +312,13 @@ private struct DiskOperationsRow: View {
                     Label("Clone to…", systemImage: "doc.on.doc")
                 }
                 .help("Copy this disk to another disk, overwriting it (source is read-only, even the system disk)")
+
+                Button {
+                    Verification.exportReport(for: disk)
+                } label: {
+                    Label("Export Report…", systemImage: "doc.text")
+                }
+                .help("Save a tamper-evident HTML report of this disk (read-only)")
 
                 Button {
                     operations.beginVerifyDisk(diskID: disk.id, label: disk.model ?? disk.id)

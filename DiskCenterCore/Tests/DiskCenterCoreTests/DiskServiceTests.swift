@@ -214,6 +214,29 @@ private final class Counter: @unchecked Sendable {
         #expect(disks.allSatisfy { $0.isSystemDisk })
     }
 
+    @Test func listDisksMarksSystemAPFSContainerAsSystemDisk() throws {
+        // Security regression: the synthesized container hosting the live
+        // system volumes (here disk4, "/"'s ParentWholeDisk) must be a system
+        // disk too, not just its physical parent disk0.
+        let rootPlist = plistData([
+            "APFSPhysicalStores": [["APFSPhysicalStore": "disk0s1"]],
+            "ParentWholeDisk": "disk4",
+        ])
+        let storePlist = plistData(["ParentWholeDisk": "disk0"])
+        let plain = plistData([:])
+        let runner = ProcessRunner.stub { _, arguments in
+            if arguments == ["list", "-plist"] {
+                return ProcessResult(exitCode: 0, standardOutput: Data(listPlistXML.utf8), standardError: Data())
+            }
+            let data = arguments.contains("/") ? rootPlist
+                : arguments.contains("disk0s1") ? storePlist : plain
+            return ProcessResult(exitCode: 0, standardOutput: data, standardError: Data())
+        }
+        let disks = try DiskService(runner: runner).listDisks()
+        #expect(disks.map(\.id) == ["disk0", "disk4"])
+        #expect(disks.allSatisfy { $0.isSystemDisk })
+    }
+
     @Test func systemWholeDiskIDResolvesThroughPhysicalStore() throws {
         // "/" → APFSPhysicalStores[0] (disk0s2) → ParentWholeDisk (disk0).
         let rootPlist = plistData([

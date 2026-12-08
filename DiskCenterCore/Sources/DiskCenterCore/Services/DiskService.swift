@@ -39,13 +39,21 @@ public struct DiskService: Sendable {
         // rather than silently resolving to `nil` and letting `diskID == nil`
         // be false for every disk, which would let the real boot disk slip past
         // the "never a destructive target" check.
-        let systemDiskID: String?
-        let systemDiskUnknown: Bool
+        var systemDiskID: String?
+        var systemContainerID: String?
+        var systemDiskUnknown: Bool
         do {
             systemDiskID = try systemWholeDiskID()
+            // The synthesized APFS container that hosts the live system
+            // volumes (e.g. disk3) is a separate whole-disk entry: erasing it
+            // would destroy the running system just like erasing its
+            // physical parent, so it is a system disk too.
+            let rootInfo = try runPlist(["info", "-plist", "/"])
+            systemContainerID = rootInfo["ParentWholeDisk"] as? String
             systemDiskUnknown = systemDiskID == nil
         } catch {
             systemDiskID = nil
+            systemContainerID = nil
             systemDiskUnknown = true
         }
 
@@ -57,6 +65,7 @@ public struct DiskService: Sendable {
                 info: info,
                 partitions: volumes,
                 isSystemDisk: systemDiskUnknown || diskID == systemDiskID
+                    || (systemContainerID != nil && diskID == systemContainerID)
             )
         }
     }

@@ -5,6 +5,7 @@
 // or later. It comes with ABSOLUTELY NO WARRANTY. See the LICENSE file.
 
 import DiskCenterCore
+import AppKit
 import Foundation
 import Observation
 
@@ -19,9 +20,33 @@ final class DisksViewModel {
     /// Error from the most recent mount/unmount action, if any.
     private(set) var volumeActionError: String?
 
+    private var hasLoadedOnce = false
+    private var mountObservers: [NSObjectProtocol] = []
     private let diskService = DiskService()
     private let smartService = SMARTService()
     private let logger = LoggerService()
+
+    /// Refreshes automatically when a volume is mounted or unmounted (a disk was
+    /// plugged in or removed). Safe to call more than once.
+    func startWatchingMounts() {
+        guard mountObservers.isEmpty else { return }
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification] {
+            let mounted = name == NSWorkspace.didMountNotification
+            mountObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                let path = (note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL)?.path ?? "a volume"
+                Task { @MainActor in
+                    DiskEventLog.shared.record(
+                        title: mounted ? "Volume Mounted" : "Volume Unmounted",
+                        detail: path,
+                        symbol: mounted ? "externaldrive.fill.badge.checkmark" : "eject")
+                    // Let diskutil settle before re-reading.
+                    try? await Task.sleep(for: .seconds(1))
+                    await self?.refresh()
+                }
+            })
+        }
+    }
 
     /// Reload the disk list off the main actor, then publish on it.
     func refresh() async {
@@ -30,6 +55,9 @@ final class DisksViewModel {
         defer { isLoading = false }
         do {
             let result = try await Task.detached { try DiskService().listDisks() }.value
+            // First load is the baseline; only later changes are news.
+            if hasLoadedOnce { DiskNotifier.shared.notifyChanges(from: disks, to: result) }
+            hasLoadedOnce = true
             disks = result
             logger.log("Refreshed disk list (\(result.count) disks)")
         } catch {
@@ -49,6 +77,7 @@ final class DisksViewModel {
         }.value
         if let info {
             smartInfoByDisk[diskID] = info
+            DiskNotifier.shared.notifySMART(diskID: diskID, status: info.status)
             logger.log("Read SMART info for \(diskID): \(info.status.rawValue)")
         }
     }

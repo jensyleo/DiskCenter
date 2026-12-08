@@ -71,6 +71,17 @@ public struct LoggerService: Sendable {
         }
     }
 
+    /// Verifies every daily log file, newest first. Each entry is the file name
+    /// and whether its hash chain is intact.
+    public func verifyAllLogs() -> [(name: String, intact: Bool)] {
+        let files = (try? FileManager.default.contentsOfDirectory(
+            at: logsDirectory, includingPropertiesForKeys: nil
+        )) ?? []
+        return files.filter { $0.pathExtension == "log" }
+            .sorted { $0.lastPathComponent > $1.lastPathComponent }
+            .map { ($0.lastPathComponent, verifyIntegrity(fileURL: $0)) }
+    }
+
     /// Re-derives the hash chain over `fileURL` and confirms every line's
     /// stored "previous hash" matches the hash of the line before it. `true`
     /// (vacuously) if the file doesn't exist yet.
