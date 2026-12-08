@@ -19,4 +19,5 @@ Publicar GitHub/
 ROADMAP.md
 TESTING.md
 INTERRUPTION-RECOVERY.md
-CHANGELOG.md
+CHANGELOG-internal.txt
+dist/

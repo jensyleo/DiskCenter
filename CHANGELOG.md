@@ -1,0 +1,32 @@
+# Changelog
+
+All notable changes to DiskCenter are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/); versions follow SemVer.
+
+## [1.0.0] — 2026-12-08
+
+### Added
+- Standalone image checksum verification (More ▸ Verify Image Checksum…), with an optional expected SHA256 to compare against.
+- Log integrity check (More ▸ Verify Log Integrity) over the hash-chained logs.
+- Tamper-evident HTML disk report (Export Report…): identity, SMART health and volumes, with a SHA256 of the content in the footer.
+- Floating banners for a disk being connected or removed, SMART turning to Failing, and a failed scheduled backup.
+- Automatic refresh when a volume is mounted or unmounted.
+- Live Disk Events window (Help ▸ Disk Events, ⌘⌥L).
+- Help window with a searchable sidebar.
+- Advisory warnings on the red confirmation screens when the destination has local APFS snapshots or is in use.
+- Single-instance guard and an Uninstall DiskCenter… menu item.
+- SECURITY.md security policy.
+
+### Fixed
+- Security: system-disk detection now fails closed. If the boot disk cannot be determined, every disk is treated as a system disk instead of none.
+- Security: the synthesized APFS container that hosts the live system volumes (for example `disk3`) is now treated as a system disk and can no longer be offered as an erase, clone or bootable-USB destination.
+- A failed compressed image no longer leaves a partial file behind.
+- The administrator relaunch now escapes install paths containing a quote.
+- Recent Activity on the Dashboard now renders when history exists.
+
+### Changed
+- The app now depends on a notification Swift package for banners, resolved by Swift Package Manager on first build.
+
+## [0.1.0] — 2026-07-14
+
+- Initial release.
