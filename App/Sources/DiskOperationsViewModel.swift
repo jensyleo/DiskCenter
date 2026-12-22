@@ -141,6 +141,9 @@ enum OperationPhase {
 @MainActor
 @Observable
 final class ActiveOperation: Identifiable {
+    /// Set when the user pressed Cancel: whatever the tool reports afterwards
+    /// is the result of that, not a failure.
+    var wasCancelled = false
     let id = UUID()
     let kind: DiskOperationKind
     let commandPreview: String
@@ -425,6 +428,7 @@ final class DiskOperationsViewModel {
     }
 
     func cancelRunningOperation() {
+        active?.wasCancelled = true
         cancellationToken?.cancel()
     }
 

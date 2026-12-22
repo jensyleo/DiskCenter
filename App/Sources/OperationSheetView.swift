@@ -28,11 +28,31 @@ struct OperationSheetView: View {
             case .succeeded(let message):
                 resultBody(message: message, isFailure: false)
             case .failed(let message):
-                resultBody(message: message, isFailure: true)
+                if operation.wasCancelled {
+                    cancelledBody
+                } else {
+                    resultBody(message: message, isFailure: true)
+                }
             }
         }
         .padding(20)
         .frame(width: 480)
+    }
+
+    private var cancelledBody: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Cancelled", systemImage: "stop.circle.fill")
+                .foregroundStyle(.orange)
+            Text(operation.kind.isDestructive
+                 ? "You stopped the operation. The destination disk is incomplete: erase it or write it again before using it."
+                 : "You stopped the operation. Any file it was creating is incomplete.")
+                .font(.callout)
+            HStack {
+                Spacer()
+                Button("OK") { onDismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
     }
 
     private var confirmingBody: some View {
