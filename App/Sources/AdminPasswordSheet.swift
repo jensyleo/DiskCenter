@@ -112,7 +112,7 @@ struct AdminPasswordSheet: View {
             switch outcome {
             case .success:
                 password = ""
-                SudoRelaunch.quitWhenRootUp()
+                SudoRelaunch.hideWhileRootRuns()
                 dismiss()
             case .wrongPassword:
                 password = ""

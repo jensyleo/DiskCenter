@@ -74,7 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Quit the whole app when its window is closed (single-window utility, so
     /// lingering with no window serves no purpose).
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        true
+        !SudoRelaunch.isHostingRootCopy
     }
 }
 

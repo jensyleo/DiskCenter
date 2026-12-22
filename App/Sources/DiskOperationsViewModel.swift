@@ -404,13 +404,20 @@ final class DiskOperationsViewModel {
             runCloneLike(
                 operationName: "Restore Image", historyKind: .restore,
                 sourcePath: source.path, destination: destination, token: token,
-                successMessage: { bytes in "Restored \(bytes) bytes to \(destination.model ?? destination.id)." }
+                successMessage: { bytes, seconds in
+                    Self.copySummary(from: source.lastPathComponent, to: destination, bytes: bytes, seconds: seconds)
+                }
             )
         case .cloneDisk(let source, let destination):
             runCloneLike(
                 operationName: "Clone Disk", historyKind: .clone,
                 sourcePath: source.rawDevicePath, destination: destination, token: token,
-                successMessage: { bytes in "Cloned \(bytes) bytes from \(source.model ?? source.id) to \(destination.model ?? destination.id)." }
+                successMessage: { bytes, seconds in
+                    Self.copySummary(
+                        from: "\(source.model ?? source.id) (\(source.id))",
+                        to: destination, bytes: bytes, seconds: seconds
+                    )
+                }
             )
         case .createBootableUSB(let source, let destination):
             runCreateBootableUSB(source: source, destination: destination, token: token)
@@ -448,6 +455,30 @@ final class DiskOperationsViewModel {
                 ))
             }
         }
+    }
+
+    // MARK: - Result summaries
+
+    private static func copySummary(from source: String, to destination: Disk, bytes: Int64, seconds: TimeInterval) -> String {
+        let name = "\(destination.model ?? destination.id) (\(destination.id))"
+        let rate = DisksViewModel.humanSize(Int64(Double(bytes) / max(seconds, 1)))
+        var lines = [
+            "\(source) was copied to \(name).",
+            "",
+            "Copied: \(DisksViewModel.humanSize(bytes))",
+            "Time: \(duration(seconds)) (\(rate)/s on average)",
+            "",
+            "The copy was not read back to compare it with the source.",
+        ]
+        if let size = destination.size, size > bytes {
+            lines.append("\(DisksViewModel.humanSize(size - bytes)) of the destination are left unused.")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    private static func duration(_ seconds: TimeInterval) -> String {
+        let total = Int(seconds.rounded())
+        return total < 60 ? "\(total) s" : "\(total / 60) min \(total % 60) s"
     }
 
     // MARK: - Implementations
@@ -593,6 +624,7 @@ final class DiskOperationsViewModel {
                 active?.phase = .failed(Self.describe(error))
                 return
             }
+            let start = Date()
             let monitor = startWriteMonitor(diskID: disk.id)
             defer { monitor.cancel() }
             do {
@@ -600,7 +632,14 @@ final class DiskOperationsViewModel {
                 await DiskOperationLock.shared.release(diskID: diskID)
                 logger.log("Erased \(diskID) at level \(level.rawValue): \(result.succeeded ? "succeeded" : "failed")")
                 if result.succeeded {
-                    active?.phase = .succeeded("\(disk.model ?? diskID) (\(diskID)) was erased.")
+                    active?.phase = .succeeded("""
+                        \(disk.model ?? diskID) (\(diskID)) was erased.
+
+                        Method: \(level.label)
+                        Time: \(Self.duration(Date().timeIntervalSince(start)))
+
+                        The disk has no partitions now. Format it before using it again.
+                        """)
                 } else {
                     active?.phase = .failed(result.log)
                 }
@@ -622,7 +661,7 @@ final class DiskOperationsViewModel {
         sourcePath: String,
         destination: Disk,
         token: ProcessCancellationToken,
-        successMessage: @escaping (Int64) -> String
+        successMessage: @escaping (Int64, TimeInterval) -> String
     ) {
         let service = cloneService
         let logger = logger
@@ -635,6 +674,7 @@ final class DiskOperationsViewModel {
                 active?.phase = .failed(Self.describe(error))
                 return
             }
+            let start = Date()
             do {
                 try await Task.detached { try DiskService().unmountDisk(diskID) }.value
                 let result = try await service.clone(
@@ -650,7 +690,7 @@ final class DiskOperationsViewModel {
                 history.record(HistoryEntry(
                     kind: historyKind, label: destination.model ?? destination.id, path: sourcePath, date: Date()
                 ))
-                active?.phase = .succeeded(successMessage(result.bytesWritten))
+                active?.phase = .succeeded(successMessage(result.bytesWritten, Date().timeIntervalSince(start)))
             } catch {
                 await DiskOperationLock.shared.release(diskID: diskID)
                 logger.log("\(operationName) to \(diskID) failed: \(error)")

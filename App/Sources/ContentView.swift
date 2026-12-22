@@ -151,7 +151,10 @@ struct ContentView: View {
                 try? await Task.sleep(for: .seconds(1))
             }
             while !Task.isCancelled {
-                await scheduler.runDueSchedules(currentDisks: model.disks)
+                // The hidden copy waiting on the root one must not run them too.
+                if !SudoRelaunch.isHostingRootCopy {
+                    await scheduler.runDueSchedules(currentDisks: model.disks)
+                }
                 try? await Task.sleep(for: .seconds(900))
             }
         }
