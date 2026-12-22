@@ -31,8 +31,7 @@ public struct EraseService: Sendable {
     }
 
     public func commandPreview(diskID: String, level: EraseLevel) -> String {
-        let prefix = getuid() == 0 ? "" : "sudo "
-        return "\(prefix)diskutil secureErase \(level.rawValue) \(diskID)"
+        return "diskutil secureErase \(level.rawValue) \(diskID)"
     }
 
     /// Erases `diskID` (a whole disk) at `level`. Throws

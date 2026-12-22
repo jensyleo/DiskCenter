@@ -184,6 +184,13 @@ public struct DiskService: Sendable {
         guard let all = listPlist["AllDisksAndPartitions"] as? [[String: Any]] else { return [] }
         let raw = partitions(for: diskID, in: listPlist)
 
+        // A synthesized container selected directly has no partitions of its
+        // own, only APFS volumes.
+        if raw.isEmpty, let own = all.first(where: { ($0["DeviceIdentifier"] as? String) == diskID }),
+           own["APFSVolumes"] != nil {
+            return apfsVolumes(of: own)
+        }
+
         return raw.flatMap { partition -> [Partition] in
             containerVolumes(physicalStoreID: partition.id, in: all) ?? [partition]
         }
@@ -209,6 +216,10 @@ public struct DiskService: Sendable {
             return stores.contains { ($0["DeviceIdentifier"] as? String) == physicalStoreID }
         }) else { return nil }
 
+        return apfsVolumes(of: container)
+    }
+
+    private static func apfsVolumes(of container: [String: Any]) -> [Partition] {
         let rawVolumes = (container["APFSVolumes"] as? [[String: Any]]) ?? []
         return rawVolumes.compactMap { v -> Partition? in
             guard let id = v["DeviceIdentifier"] as? String else { return nil }
