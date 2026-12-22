@@ -36,7 +36,7 @@ struct CloneSetupView: View {
 
             HStack {
                 Text("Source").foregroundStyle(.secondary)
-                Text(setup.sourceLabel).font(.system(.body, design: .monospaced))
+                Text(setup.sourceLabel)
             }
             .font(.callout)
 
@@ -50,7 +50,7 @@ struct CloneSetupView: View {
 
             if let destination = setup.selectedDestination {
                 Text("Device path: \(destination.rawDevicePath)")
-                    .font(.system(.caption, design: .monospaced))
+                    .font(.caption)
                     .foregroundStyle(.secondary)
             }
 

@@ -31,6 +31,18 @@ enum DiskOperationKind {
         }
     }
 
+    /// Bytes the whole operation will move, when that is known in advance.
+    var totalBytes: Int64? {
+        let fileSize = { (url: URL) in (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init) }
+        switch self {
+        case .secureErase(let disk, let level): return disk.size.map { $0 * Int64(level.passes) }
+        case .createImage(let disk, _, _): return disk.size
+        case .cloneDisk(let source, _): return source.size
+        case .restoreImage(let source, _), .createBootableUSB(let source, _): return fileSize(source)
+        case .backupGPT, .verifyDisk, .repairDisk: return nil
+        }
+    }
+
     /// These already went through their own red confirm screen
     /// (`EraseSetupView`/`CloneSetupView`) before an `ActiveOperation` was
     /// even created — this just marks it so the generic sheet can style the
@@ -418,6 +430,26 @@ final class DiskOperationsViewModel {
         setupError = nil
     }
 
+    /// Feeds the progress bar for operations whose tool reports nothing.
+    private func startWriteMonitor(diskID: String) -> Task<Void, Never> {
+        let start = Date()
+        let baseline = DiskWriteCounter.bytesWritten(diskID: diskID)
+        return Task { [weak self] in
+            guard let baseline else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled, case .running = self?.active?.phase,
+                      let now = DiskWriteCounter.bytesWritten(diskID: diskID) else { continue }
+                let elapsed = Date().timeIntervalSince(start)
+                let written = max(0, now - baseline)
+                self?.active?.phase = .running(DDProgress(
+                    bytesTransferred: written, secondsElapsed: elapsed,
+                    bytesPerSecond: elapsed > 0 ? Double(written) / elapsed : nil
+                ))
+            }
+        }
+    }
+
     // MARK: - Implementations
 
     private func runCreateImage(disk: Disk, destination: URL, compression: CompressionKind, token: ProcessCancellationToken) {
@@ -561,12 +593,14 @@ final class DiskOperationsViewModel {
                 active?.phase = .failed(Self.describe(error))
                 return
             }
+            let monitor = startWriteMonitor(diskID: disk.id)
+            defer { monitor.cancel() }
             do {
                 let result = try await service.erase(diskID: diskID, level: level, mediaKind: mediaKind, token: token)
                 await DiskOperationLock.shared.release(diskID: diskID)
                 logger.log("Erased \(diskID) at level \(level.rawValue): \(result.succeeded ? "succeeded" : "failed")")
                 if result.succeeded {
-                    active?.phase = .succeeded("Disk erased.\n\n\(result.log)")
+                    active?.phase = .succeeded("\(disk.model ?? diskID) (\(diskID)) was erased.")
                 } else {
                     active?.phase = .failed(result.log)
                 }

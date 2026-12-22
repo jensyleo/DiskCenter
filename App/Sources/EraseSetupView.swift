@@ -53,7 +53,7 @@ struct EraseSetupView: View {
                 }
                 GridRow {
                     Text("Identifier").foregroundStyle(.secondary)
-                    Text(setup.disk.id).font(.system(.body, design: .monospaced))
+                    Text(setup.disk.id)
                 }
                 GridRow {
                     Text("Capacity").foregroundStyle(.secondary)
@@ -61,7 +61,7 @@ struct EraseSetupView: View {
                 }
                 GridRow {
                     Text("Device path").foregroundStyle(.secondary)
-                    Text(setup.disk.rawDevicePath).font(.system(.caption, design: .monospaced))
+                    Text(setup.disk.rawDevicePath)
                 }
             }
             .font(.callout)

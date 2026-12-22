@@ -19,6 +19,16 @@ public enum EraseLevel: Int, Sendable, CaseIterable {
     case gutmann35Pass = 3
     case threePass = 4
 
+    /// How many times the whole disk gets written.
+    public var passes: Int {
+        switch self {
+        case .quickZeroFill, .randomFill: return 1
+        case .threePass: return 3
+        case .sevenPass: return 7
+        case .gutmann35Pass: return 35
+        }
+    }
+
     public var label: String {
         switch self {
         case .quickZeroFill: return "Quick (zero fill)"

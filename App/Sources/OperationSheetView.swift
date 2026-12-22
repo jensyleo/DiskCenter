@@ -57,22 +57,32 @@ struct OperationSheetView: View {
 
     private func runningBody(_ progress: DDProgress?) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let progress {
-                Text(Self.humanSize(progress.bytesTransferred) + " transferred")
-                if let rate = progress.bytesPerSecond {
-                    Text(Self.humanSize(Int64(rate)) + "/s")
+            if let progress, let total = operation.kind.totalBytes, total > 0 {
+                let done = min(progress.bytesTransferred, total)
+                Text("\(Int(Double(done) / Double(total) * 100)) % — \(Self.humanSize(done)) of \(Self.humanSize(total))")
+                if let rate = progress.bytesPerSecond, rate > 0 {
+                    Text("\(Self.humanSize(Int64(rate)))/s · about \(Self.remaining(Double(total - done) / rate)) left")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                ProgressView(value: Double(done), total: Double(total))
             } else {
-                Text("Starting…").foregroundStyle(.secondary)
+                if let progress {
+                    Text(Self.humanSize(progress.bytesTransferred) + " transferred")
+                } else {
+                    Text("Working…").foregroundStyle(.secondary)
+                }
+                ProgressView().progressViewStyle(.linear)
             }
-            ProgressView().progressViewStyle(.linear)
 
             HStack {
                 Spacer()
                 Button("Cancel", role: .destructive) { onCancelRunning() }
             }
         }
+    }
+
+    private static func remaining(_ seconds: Double) -> String {
+        seconds < 60 ? "\(Int(seconds)) s" : "\(Int((seconds / 60).rounded(.up))) min"
     }
 
     private func resultBody(message: String, isFailure: Bool) -> some View {
@@ -85,7 +95,7 @@ struct OperationSheetView: View {
 
             ScrollView {
                 Text(message)
-                    .font(.system(.caption, design: .monospaced))
+                    .font(.callout)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }

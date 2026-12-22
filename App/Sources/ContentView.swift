@@ -295,12 +295,14 @@ private struct DiskOperationsRow: View {
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 16) {
+        VStack(alignment: .leading, spacing: 10) {
+            // Wraps onto more lines in a narrow window instead of truncating.
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 8, alignment: .leading)], spacing: 8) {
                 Button {
                     operations.beginCreateImage(disk: disk, compression: settings.defaultCompression)
                 } label: {
                     Label("Create Image…", systemImage: "square.and.arrow.down")
+                        .frame(maxWidth: .infinity)
                 }
                 .help("Create a raw image of this disk and checksum it (compression: \(settings.defaultCompression.rawValue))")
 
@@ -308,6 +310,7 @@ private struct DiskOperationsRow: View {
                     operations.beginBackupGPT(disk: disk)
                 } label: {
                     Label("Backup GPT…", systemImage: "doc.badge.gearshape")
+                        .frame(maxWidth: .infinity)
                 }
                 .help("Save the disk's partition table for later restoration")
 
@@ -315,6 +318,7 @@ private struct DiskOperationsRow: View {
                     operations.beginCloneDiskSetup(source: disk, availableDisks: allDisks)
                 } label: {
                     Label("Clone to…", systemImage: "doc.on.doc")
+                        .frame(maxWidth: .infinity)
                 }
                 .help("Copy this disk to another disk, overwriting it (source is read-only, even the system disk)")
 
@@ -322,6 +326,7 @@ private struct DiskOperationsRow: View {
                     Verification.exportReport(for: disk)
                 } label: {
                     Label("Export Report…", systemImage: "doc.text")
+                        .frame(maxWidth: .infinity)
                 }
                 .help("Save a tamper-evident HTML report of this disk (read-only)")
 
@@ -329,6 +334,7 @@ private struct DiskOperationsRow: View {
                     operations.beginVerifyDisk(diskID: disk.id, label: disk.model ?? disk.id)
                 } label: {
                     Label("Verify Disk", systemImage: "checkmark.seal")
+                        .frame(maxWidth: .infinity)
                 }
                 .help("Read-only check for filesystem issues")
 
@@ -336,6 +342,7 @@ private struct DiskOperationsRow: View {
                     operations.beginRepairDisk(diskID: disk.id, label: disk.model ?? disk.id)
                 } label: {
                     Label("Repair Disk", systemImage: "wrench.and.screwdriver")
+                        .frame(maxWidth: .infinity)
                 }
                 .help("Actively fix filesystem issues (writes to the disk)")
             }
@@ -347,11 +354,12 @@ private struct DiskOperationsRow: View {
                     Label("Secure Erase…", systemImage: "trash.fill")
                 }
                 .help("Permanently erase all data on this disk")
-                .foregroundStyle(.red)
+                .tint(.red)
             }
         }
-        .buttonStyle(.borderless)
-        .font(.caption)
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+        .padding(.vertical, 4)
     }
 }
 
@@ -390,8 +398,11 @@ private struct PartitionRow: View {
                     showBenchmark = true
                 } label: {
                     Image(systemName: "speedometer")
+                        .font(.title3)
+                        .frame(width: 24, height: 20)
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(.bordered)
+                .controlSize(.large)
                 .help("Benchmark this volume")
                 .accessibilityLabel("Benchmark \(partition.volumeName ?? partition.id)")
                 .sheet(isPresented: $showBenchmark) {
@@ -415,8 +426,11 @@ private struct PartitionRow: View {
                     }
                 } label: {
                     Image(systemName: partition.isMounted ? "eject" : "arrow.up.bin")
+                        .font(.title3)
+                        .frame(width: 24, height: 20)
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(.bordered)
+                .controlSize(.large)
                 .help(partition.isMounted ? "Unmount" : "Mount")
                 .accessibilityLabel(
                     partition.isMounted
