@@ -71,15 +71,45 @@ public struct LoggerService: Sendable {
         }
     }
 
-    /// Verifies every daily log file, newest first. Each entry is the file name
-    /// and whether its hash chain is intact.
-    public func verifyAllLogs() -> [(name: String, intact: Bool)] {
+    public enum LogStatus: Sendable, Equatable {
+        case intact
+        /// The file starts with lines written before hash chaining existed.
+        /// They cannot be verified; everything after them is consistent.
+        case unverifiableStart(lines: Int)
+        case broken
+    }
+
+    /// Verifies every daily log file, newest first.
+    public func verifyAllLogs() -> [(name: String, status: LogStatus)] {
         let files = (try? FileManager.default.contentsOfDirectory(
             at: logsDirectory, includingPropertiesForKeys: nil
         )) ?? []
         return files.filter { $0.pathExtension == "log" }
             .sorted { $0.lastPathComponent > $1.lastPathComponent }
-            .map { ($0.lastPathComponent, verifyIntegrity(fileURL: $0)) }
+            .map {
+                let content = (try? String(contentsOf: $0, encoding: .utf8)) ?? ""
+                return ($0.lastPathComponent, Self.status(of: content))
+            }
+    }
+
+    /// Unchained lines are only tolerated as a leading run, and are reported
+    /// as unverifiable rather than intact: stripping hashes from a file must
+    /// never make it pass as intact.
+    static func status(of content: String) -> LogStatus {
+        let lines = content.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+        let legacy = lines.prefix { !isChained($0) }.count
+        var expected = legacy == 0 ? genesisHash : sha256Hex(lines[legacy - 1])
+        for line in lines.dropFirst(legacy) {
+            let tokens = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: false)
+            guard tokens.count >= 2, tokens[1] == expected else { return .broken }
+            expected = sha256Hex(line)
+        }
+        return legacy == 0 ? .intact : .unverifiableStart(lines: legacy)
+    }
+
+    private static func isChained(_ line: String) -> Bool {
+        let tokens = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: false)
+        return tokens.count >= 2 && tokens[1].count == 64 && tokens[1].allSatisfy(\.isHexDigit)
     }
 
     /// Re-derives the hash chain over `fileURL` and confirms every line's
