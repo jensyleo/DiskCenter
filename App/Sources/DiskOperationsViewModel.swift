@@ -636,6 +636,7 @@ final class DiskOperationsViewModel {
                 return
             }
             do {
+                try await Task.detached { try DiskService().unmountDisk(diskID) }.value
                 let result = try await service.clone(
                     sourcePath: sourcePath,
                     destinationPath: destination.rawDevicePath,
@@ -658,11 +659,8 @@ final class DiskOperationsViewModel {
         }
     }
 
-    /// Spec's flow: unmount → write → sync → verify → eject. `dd` handles the
-    /// write; the destination disk isn't separately unmounted first because
-    /// `dd` writes to the raw device node directly regardless of mount state
-    /// (matching what `ImageService`/`GPTBackupService` already do). Ejecting
-    /// afterward is the one truly distinct step versus a plain restore.
+    /// Spec's flow: unmount → write → sync → verify → eject. Ejecting afterward
+    /// is the one step a plain restore doesn't have.
     private func runCreateBootableUSB(source: URL, destination: Disk, token: ProcessCancellationToken) {
         let service = cloneService
         let logger = logger
@@ -675,6 +673,7 @@ final class DiskOperationsViewModel {
                 return
             }
             do {
+                try await Task.detached { try DiskService().unmountDisk(diskID) }.value
                 let result = try await service.clone(
                     sourcePath: source.path,
                     destinationPath: destination.rawDevicePath,
