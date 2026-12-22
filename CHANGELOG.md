@@ -3,6 +3,17 @@
 All notable changes to DiskCenter are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/); versions follow SemVer.
 
+## [1.0.3] — 2026-12-22
+
+### Fixed
+- Clone, Restore and Create Bootable USB unmount the destination before writing, instead of failing with "Resource busy".
+- Progress now shows during imaging, cloning, restoring and erasing, with percentage, speed and time left.
+- Cancelling an operation says it was cancelled, not that it failed.
+- Run as Administrator keeps a single app instance and no longer triggers the background activity notice.
+
+### Changed
+- Larger action buttons, readable result summaries and a proportional font in messages.
+
 ## [1.0.2] — 2026-12-22
 
 ### Fixed

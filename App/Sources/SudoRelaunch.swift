@@ -33,16 +33,26 @@ enum SudoRelaunch {
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: "/usr/bin/sudo")
                 // -S: read password from stdin · -k: ignore cached creds · -p "":
-                // no prompt text. Then launch the app detached as root. `exec` is
-                // escaped for the single-quoted shell string in case the install
-                // path ever contains a quote.
-                let escapedExec = exec.replacingOccurrences(of: "'", with: "'\\''")
-                process.arguments = ["-S", "-k", "-p", "", "/bin/bash", "-c",
-                                     "nohup '\(escapedExec)' >/dev/null 2>&1 &"]
+                // no prompt text. The root copy stays a child of this one: a
+                // detached (orphaned) process makes macOS list the app as
+                // running in the background.
+                process.arguments = ["-S", "-k", "-p", "", exec]
                 let stdin = Pipe(), stderr = Pipe()
                 process.standardInput = stdin
                 process.standardError = stderr
-                process.standardOutput = Pipe()
+                process.standardOutput = FileHandle.nullDevice
+                // Drained for the whole life of the root copy, or it would
+                // block once the pipe buffer fills.
+                let output = ErrorOutput()
+                stderr.fileHandleForReading.readabilityHandler = { handle in
+                    let data = handle.availableData
+                    if data.isEmpty { handle.readabilityHandler = nil } else { output.append(data) }
+                }
+                process.terminationHandler = { _ in
+                    Task { @MainActor in
+                        if isHostingRootCopy { NSApp.terminate(nil) }
+                    }
+                }
                 do {
                     try process.run()
                 } catch {
@@ -52,14 +62,15 @@ enum SudoRelaunch {
                     stdin.fileHandleForWriting.write(data)
                 }
                 try? stdin.fileHandleForWriting.close()
-                let errData = stderr.fileHandleForReading.readDataToEndOfFile()
-                process.waitUntilExit()
 
-                if process.terminationStatus == 0 {
-                    continuation.resume(returning: .success)
-                    return
+                while process.isRunning {
+                    if rootInstanceRunning(excluding: getpid()) {
+                        continuation.resume(returning: .success)
+                        return
+                    }
+                    Thread.sleep(forTimeInterval: 0.3)
                 }
-                let message = String(decoding: errData, as: UTF8.self)
+                let message = output.text
                 let lower = message.lowercased()
                 if lower.contains("incorrect password") || lower.contains("try again") || lower.contains("sorry") {
                     continuation.resume(returning: .wrongPassword)
@@ -70,17 +81,19 @@ enum SudoRelaunch {
         }
     }
 
-    /// Quits this (normal-user) instance once the elevated one is confirmed up.
-    static func quitWhenRootUp() {
-        let selfPID = getpid()
-        Task.detached {
-            for _ in 0..<12 {
-                if rootInstanceRunning(excluding: selfPID) {
-                    await MainActor.run { NSApp.terminate(nil) }
-                    return
-                }
-                try? await Task.sleep(for: .milliseconds(500))
-            }
+    /// True while this (normal-user) instance is only waiting, hidden, for the
+    /// root copy it started to quit.
+    @MainActor private(set) static var isHostingRootCopy = false
+
+    /// Removes this instance's window and Dock icon once the elevated one is up.
+    @MainActor
+    static func hideWhileRootRuns() {
+        isHostingRootCopy = true
+        // Let the password sheet close first.
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(400))
+            NSApp.windows.forEach { $0.orderOut(nil) }
+            NSApp.setActivationPolicy(.prohibited)
         }
     }
 
@@ -98,4 +111,11 @@ enum SudoRelaunch {
             .compactMap { Int32($0.trimmingCharacters(in: .whitespaces)) }
         return pids.contains { $0 != selfPID }
     }
+}
+
+private final class ErrorOutput: @unchecked Sendable {
+    private let lock = NSLock()
+    private var data = Data()
+    func append(_ more: Data) { lock.withLock { if data.count < 4096 { data.append(more) } } }
+    var text: String { lock.withLock { String(decoding: data, as: UTF8.self) } }
 }

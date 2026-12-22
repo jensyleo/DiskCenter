@@ -31,6 +31,18 @@ enum DiskOperationKind {
         }
     }
 
+    /// Bytes the whole operation will move, when that is known in advance.
+    var totalBytes: Int64? {
+        let fileSize = { (url: URL) in (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init) }
+        switch self {
+        case .secureErase(let disk, let level): return disk.size.map { $0 * Int64(level.passes) }
+        case .createImage(let disk, _, _): return disk.size
+        case .cloneDisk(let source, _): return source.size
+        case .restoreImage(let source, _), .createBootableUSB(let source, _): return fileSize(source)
+        case .backupGPT, .verifyDisk, .repairDisk: return nil
+        }
+    }
+
     /// These already went through their own red confirm screen
     /// (`EraseSetupView`/`CloneSetupView`) before an `ActiveOperation` was
     /// even created — this just marks it so the generic sheet can style the
@@ -129,6 +141,9 @@ enum OperationPhase {
 @MainActor
 @Observable
 final class ActiveOperation: Identifiable {
+    /// Set when the user pressed Cancel: whatever the tool reports afterwards
+    /// is the result of that, not a failure.
+    var wasCancelled = false
     let id = UUID()
     let kind: DiskOperationKind
     let commandPreview: String
@@ -392,13 +407,20 @@ final class DiskOperationsViewModel {
             runCloneLike(
                 operationName: "Restore Image", historyKind: .restore,
                 sourcePath: source.path, destination: destination, token: token,
-                successMessage: { bytes in "Restored \(bytes) bytes to \(destination.model ?? destination.id)." }
+                successMessage: { bytes, seconds in
+                    Self.copySummary(from: source.lastPathComponent, to: destination, bytes: bytes, seconds: seconds)
+                }
             )
         case .cloneDisk(let source, let destination):
             runCloneLike(
                 operationName: "Clone Disk", historyKind: .clone,
                 sourcePath: source.rawDevicePath, destination: destination, token: token,
-                successMessage: { bytes in "Cloned \(bytes) bytes from \(source.model ?? source.id) to \(destination.model ?? destination.id)." }
+                successMessage: { bytes, seconds in
+                    Self.copySummary(
+                        from: "\(source.model ?? source.id) (\(source.id))",
+                        to: destination, bytes: bytes, seconds: seconds
+                    )
+                }
             )
         case .createBootableUSB(let source, let destination):
             runCreateBootableUSB(source: source, destination: destination, token: token)
@@ -406,6 +428,7 @@ final class DiskOperationsViewModel {
     }
 
     func cancelRunningOperation() {
+        active?.wasCancelled = true
         cancellationToken?.cancel()
     }
 
@@ -416,6 +439,50 @@ final class DiskOperationsViewModel {
 
     func clearSetupError() {
         setupError = nil
+    }
+
+    /// Feeds the progress bar for operations whose tool reports nothing.
+    private func startWriteMonitor(diskID: String) -> Task<Void, Never> {
+        let start = Date()
+        let baseline = DiskWriteCounter.bytesWritten(diskID: diskID)
+        return Task { [weak self] in
+            guard let baseline else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled, case .running = self?.active?.phase,
+                      let now = DiskWriteCounter.bytesWritten(diskID: diskID) else { continue }
+                let elapsed = Date().timeIntervalSince(start)
+                let written = max(0, now - baseline)
+                self?.active?.phase = .running(DDProgress(
+                    bytesTransferred: written, secondsElapsed: elapsed,
+                    bytesPerSecond: elapsed > 0 ? Double(written) / elapsed : nil
+                ))
+            }
+        }
+    }
+
+    // MARK: - Result summaries
+
+    private static func copySummary(from source: String, to destination: Disk, bytes: Int64, seconds: TimeInterval) -> String {
+        let name = "\(destination.model ?? destination.id) (\(destination.id))"
+        let rate = DisksViewModel.humanSize(Int64(Double(bytes) / max(seconds, 1)))
+        var lines = [
+            "\(source) was copied to \(name).",
+            "",
+            "Copied: \(DisksViewModel.humanSize(bytes))",
+            "Time: \(duration(seconds)) (\(rate)/s on average)",
+            "",
+            "The copy was not read back to compare it with the source.",
+        ]
+        if let size = destination.size, size > bytes {
+            lines.append("\(DisksViewModel.humanSize(size - bytes)) of the destination are left unused.")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    private static func duration(_ seconds: TimeInterval) -> String {
+        let total = Int(seconds.rounded())
+        return total < 60 ? "\(total) s" : "\(total / 60) min \(total % 60) s"
     }
 
     // MARK: - Implementations
@@ -561,12 +628,22 @@ final class DiskOperationsViewModel {
                 active?.phase = .failed(Self.describe(error))
                 return
             }
+            let start = Date()
+            let monitor = startWriteMonitor(diskID: disk.id)
+            defer { monitor.cancel() }
             do {
                 let result = try await service.erase(diskID: diskID, level: level, mediaKind: mediaKind, token: token)
                 await DiskOperationLock.shared.release(diskID: diskID)
                 logger.log("Erased \(diskID) at level \(level.rawValue): \(result.succeeded ? "succeeded" : "failed")")
                 if result.succeeded {
-                    active?.phase = .succeeded("Disk erased.\n\n\(result.log)")
+                    active?.phase = .succeeded("""
+                        \(disk.model ?? diskID) (\(diskID)) was erased.
+
+                        Method: \(level.label)
+                        Time: \(Self.duration(Date().timeIntervalSince(start)))
+
+                        The disk has no partitions now. Format it before using it again.
+                        """)
                 } else {
                     active?.phase = .failed(result.log)
                 }
@@ -588,7 +665,7 @@ final class DiskOperationsViewModel {
         sourcePath: String,
         destination: Disk,
         token: ProcessCancellationToken,
-        successMessage: @escaping (Int64) -> String
+        successMessage: @escaping (Int64, TimeInterval) -> String
     ) {
         let service = cloneService
         let logger = logger
@@ -601,7 +678,9 @@ final class DiskOperationsViewModel {
                 active?.phase = .failed(Self.describe(error))
                 return
             }
+            let start = Date()
             do {
+                try await Task.detached { try DiskService().unmountDisk(diskID) }.value
                 let result = try await service.clone(
                     sourcePath: sourcePath,
                     destinationPath: destination.rawDevicePath,
@@ -615,7 +694,7 @@ final class DiskOperationsViewModel {
                 history.record(HistoryEntry(
                     kind: historyKind, label: destination.model ?? destination.id, path: sourcePath, date: Date()
                 ))
-                active?.phase = .succeeded(successMessage(result.bytesWritten))
+                active?.phase = .succeeded(successMessage(result.bytesWritten, Date().timeIntervalSince(start)))
             } catch {
                 await DiskOperationLock.shared.release(diskID: diskID)
                 logger.log("\(operationName) to \(diskID) failed: \(error)")
@@ -624,11 +703,8 @@ final class DiskOperationsViewModel {
         }
     }
 
-    /// Spec's flow: unmount → write → sync → verify → eject. `dd` handles the
-    /// write; the destination disk isn't separately unmounted first because
-    /// `dd` writes to the raw device node directly regardless of mount state
-    /// (matching what `ImageService`/`GPTBackupService` already do). Ejecting
-    /// afterward is the one truly distinct step versus a plain restore.
+    /// Spec's flow: unmount → write → sync → verify → eject. Ejecting afterward
+    /// is the one step a plain restore doesn't have.
     private func runCreateBootableUSB(source: URL, destination: Disk, token: ProcessCancellationToken) {
         let service = cloneService
         let logger = logger
@@ -641,6 +717,7 @@ final class DiskOperationsViewModel {
                 return
             }
             do {
+                try await Task.detached { try DiskService().unmountDisk(diskID) }.value
                 let result = try await service.clone(
                     sourcePath: source.path,
                     destinationPath: destination.rawDevicePath,

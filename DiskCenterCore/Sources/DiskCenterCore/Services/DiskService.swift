@@ -91,6 +91,15 @@ public struct DiskService: Sendable {
         }
     }
 
+    /// Unmounts every volume of a whole disk. macOS refuses raw writes
+    /// ("Resource busy") while any of them is mounted.
+    public func unmountDisk(_ wholeDiskID: String) throws {
+        let result = try runner.run(Self.diskutil, ["unmountDisk", wholeDiskID])
+        guard result.succeeded else {
+            throw DiskServiceError.diskutilFailed(result.stderrString)
+        }
+    }
+
     /// Ejects a WHOLE disk (e.g. `disk4`, not a single volume like `disk4s1`)
     /// — unmounts every volume on it and spins it down so it's safe to
     /// physically remove. `unmount` only operates on one mounted volume;
