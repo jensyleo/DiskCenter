@@ -62,14 +62,23 @@ enum Verification {
             if results.isEmpty {
                 alert.messageText = "No logs yet"
                 alert.informativeText = "Nothing has been logged on this Mac."
-            } else if results.allSatisfy(\.intact) {
-                alert.messageText = "Log chain intact"
-                alert.informativeText = "\(results.count) log file(s) verified; no line was altered, deleted or reordered."
-            } else {
+            } else if results.contains(where: { $0.status == .broken }) {
                 alert.alertStyle = .critical
                 alert.messageText = "Log chain broken"
                 alert.informativeText = "Tampering or corruption detected in:\n"
-                    + results.filter { !$0.intact }.map(\.name).joined(separator: "\n")
+                    + results.filter { $0.status == .broken }.map(\.name).joined(separator: "\n")
+            } else if results.allSatisfy({ $0.status == .intact }) {
+                alert.messageText = "Log chain intact"
+                alert.informativeText = "\(results.count) log file(s) verified; no line was altered, deleted or reordered."
+            } else {
+                alert.alertStyle = .warning
+                alert.messageText = "Log chain consistent, with unverifiable lines"
+                let old = results.compactMap { result -> String? in
+                    guard case .unverifiableStart(let lines) = result.status else { return nil }
+                    return "\(result.name): first \(lines) line(s)"
+                }
+                alert.informativeText = "These lines carry no hash (written by an early version, or the hashes were removed) and cannot be verified:\n"
+                    + old.joined(separator: "\n")
             }
             alert.runModal()
         }

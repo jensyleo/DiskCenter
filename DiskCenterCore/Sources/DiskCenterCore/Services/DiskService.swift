@@ -66,6 +66,9 @@ public struct DiskService: Sendable {
                 partitions: volumes,
                 isSystemDisk: systemDiskUnknown || diskID == systemDiskID
                     || (systemContainerID != nil && diskID == systemContainerID)
+                    // Every other APFS container on the system disk (iBoot,
+                    // Recovery) is part of the system too.
+                    || Self.physicalStoreWholeDisks(in: info).contains { $0 == systemDiskID }
             )
         }
     }
@@ -114,6 +117,15 @@ public struct DiskService: Sendable {
 
         let storeInfo = try runPlist(["info", "-plist", storeID])
         return storeInfo["ParentWholeDisk"] as? String
+    }
+
+    /// Whole disks backing an APFS container (`disk0s2` → `disk0`); empty for
+    /// anything that is not a synthesized container.
+    static func physicalStoreWholeDisks(in info: [String: Any]?) -> [String] {
+        let stores = info?["APFSPhysicalStores"] as? [[String: Any]] ?? []
+        return stores.compactMap { $0["APFSPhysicalStore"] as? String }.map {
+            $0.replacingOccurrences(of: "s[0-9]+$", with: "", options: .regularExpression)
+        }
     }
 
     // MARK: - Running diskutil
@@ -261,6 +273,7 @@ public struct DiskService: Sendable {
         let busProtocol = (info?["BusProtocol"] as? String) ?? ""
         let isSolidState = (info?["SolidState"] as? Bool) ?? false
 
+        if busProtocol == "Disk Image" { return .diskImage }
         if busProtocol.localizedCaseInsensitiveContains("USB") { return .usb }
         if busProtocol.localizedCaseInsensitiveContains("Thunderbolt") { return .thunderbolt }
         if busProtocol.localizedCaseInsensitiveContains("NVMe") { return .nvme }

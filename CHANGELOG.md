@@ -3,6 +3,13 @@
 All notable changes to DiskCenter are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/); versions follow SemVer.
 
+## [1.0.1] — 2026-12-22
+
+### Fixed
+- Security: every APFS container on the system disk (including the iBoot and Recovery containers, for example `disk1` and `disk2`) is now treated as a system disk. They were offered, and preselected, as destinations for Restore Image, Clone and Create Bootable USB.
+- Log integrity check no longer reports logs from early versions as tampered with; their unchained lines are reported as unverifiable.
+- Disk images are reported as "Disk Image" instead of "HDD".
+
 ## [1.0.0] — 2026-12-08
 
 ### Added

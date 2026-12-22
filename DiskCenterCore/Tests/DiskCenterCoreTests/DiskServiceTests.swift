@@ -237,6 +237,29 @@ private final class Counter: @unchecked Sendable {
         #expect(disks.allSatisfy { $0.isSystemDisk })
     }
 
+    @Test func listDisksMarksEveryContainerOnTheSystemDiskAsSystemDisk() throws {
+        // Security regression: the iBoot/Recovery containers (here disk4) sit
+        // on other partitions of the system disk and are not "/"'s container.
+        let rootPlist = plistData([
+            "APFSPhysicalStores": [["APFSPhysicalStore": "disk0s2"]],
+            "ParentWholeDisk": "disk3",
+        ])
+        let storePlist = plistData(["ParentWholeDisk": "disk0"])
+        let otherContainer = plistData(["APFSPhysicalStores": [["APFSPhysicalStore": "disk0s1"]]])
+        let plain = plistData([:])
+        let runner = ProcessRunner.stub { _, arguments in
+            if arguments == ["list", "-plist"] {
+                return ProcessResult(exitCode: 0, standardOutput: Data(listPlistXML.utf8), standardError: Data())
+            }
+            let data = arguments.contains("/") ? rootPlist
+                : arguments.contains("disk0s2") ? storePlist
+                : arguments.contains("disk4") ? otherContainer : plain
+            return ProcessResult(exitCode: 0, standardOutput: data, standardError: Data())
+        }
+        let disks = try DiskService(runner: runner).listDisks()
+        #expect(disks.allSatisfy { $0.isSystemDisk })
+    }
+
     @Test func systemWholeDiskIDResolvesThroughPhysicalStore() throws {
         // "/" → APFSPhysicalStores[0] (disk0s2) → ParentWholeDisk (disk0).
         let rootPlist = plistData([
