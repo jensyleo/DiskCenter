@@ -181,7 +181,7 @@ final class DiskOperationsViewModel {
                 requiredBytes: disk.size ?? 0
             )
         } catch {
-            setupError = "\(error)"
+            setupError = UserMessage.describe(error)
             return
         }
         let preview = imageService.commandPreview(
@@ -202,7 +202,7 @@ final class DiskOperationsViewModel {
                 requiredBytes: GPTBackupService.defaultBackupSizeBytes
             )
         } catch {
-            setupError = "\(error)"
+            setupError = UserMessage.describe(error)
             return
         }
         let preview = gptBackupService.commandPreview(rawDevicePath: disk.rawDevicePath, destination: destination)
@@ -230,7 +230,7 @@ final class DiskOperationsViewModel {
         do {
             try validationService.validateNotSystemDisk(disk)
         } catch {
-            setupError = "\(error)"
+            setupError = UserMessage.describe(error)
             return
         }
         let setup = EraseSetup(disk: disk, allowedLevels: eraseService.allowedLevels(for: disk.mediaKind))
@@ -679,10 +679,6 @@ final class DiskOperationsViewModel {
     }
 
     private static func describe(_ error: Error) -> String {
-        if let lockError = error as? DiskOperationLockError,
-           case .alreadyInProgress(let diskID, let operation) = lockError {
-            return "\(operation) is already running on \(diskID). Wait for it to finish first."
-        }
-        return "\(error)"
+        UserMessage.describe(error)
     }
 }

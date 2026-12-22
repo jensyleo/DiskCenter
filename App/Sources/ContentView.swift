@@ -145,6 +145,11 @@ struct ContentView: View {
             // `ScheduledBackup`'s doc comment on this limitation). Checking
             // every 15 minutes is frequent enough for hour-granularity
             // schedules without meaningfully burning CPU/battery.
+            // The disk list loads asynchronously; checking before it exists
+            // would skip every due schedule until the next round.
+            while model.disks.isEmpty, !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+            }
             while !Task.isCancelled {
                 await scheduler.runDueSchedules(currentDisks: model.disks)
                 try? await Task.sleep(for: .seconds(900))

@@ -3,6 +3,14 @@
 All notable changes to DiskCenter are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/); versions follow SemVer.
 
+## [1.0.2] — 2026-12-22
+
+### Fixed
+- A due scheduled backup now runs when the app opens, not 15 minutes later.
+- The command preview shows exactly what runs; it no longer adds a `sudo` that is never used.
+- Errors are shown as readable sentences with a suggested action instead of internal error values.
+- Selecting a synthesized APFS container lists its volumes instead of "No partitions".
+
 ## [1.0.1] — 2026-12-22
 
 ### Fixed

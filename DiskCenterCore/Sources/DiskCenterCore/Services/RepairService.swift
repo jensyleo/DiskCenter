@@ -38,8 +38,7 @@ public struct RepairService: Sendable {
     }
 
     public func repairCommandPreview(diskID: String) -> String {
-        let prefix = getuid() == 0 ? "" : "sudo "
-        return "\(prefix)diskutil repairDisk \(diskID)"
+        return "diskutil repairDisk \(diskID)"
     }
 
     /// Runs `diskutil verifyDisk <diskID>`. `diskID` may be a whole disk

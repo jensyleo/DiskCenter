@@ -61,7 +61,7 @@ final class DisksViewModel {
             disks = result
             logger.log("Refreshed disk list (\(result.count) disks)")
         } catch {
-            errorMessage = "\(error)"
+            errorMessage = UserMessage.describe(error)
             disks = []
             logger.log("Failed to refresh disk list: \(error)")
         }
@@ -91,7 +91,7 @@ final class DisksViewModel {
             logger.log("Mounted \(volumeID)")
             await refresh()
         } catch {
-            volumeActionError = "Could not mount \(volumeID): \(error)"
+            volumeActionError = "Could not mount \(volumeID): \(UserMessage.describe(error))"
             logger.log("Failed to mount \(volumeID): \(error)")
         }
     }
@@ -105,7 +105,7 @@ final class DisksViewModel {
             logger.log("Unmounted \(volumeID)")
             await refresh()
         } catch {
-            volumeActionError = "Could not unmount \(volumeID): \(error)"
+            volumeActionError = "Could not unmount \(volumeID): \(UserMessage.describe(error))"
             logger.log("Failed to unmount \(volumeID): \(error)")
         }
     }

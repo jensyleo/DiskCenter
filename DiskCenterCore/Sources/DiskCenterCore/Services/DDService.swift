@@ -47,11 +47,10 @@ public struct DDService: Sendable {
     public init() {}
 
     /// The exact command that will run, for the spec's required "show the
-    /// command before executing" simulation step. Prefixes `sudo` only when
-    /// this process isn't already root, matching what will actually happen.
+    /// command before executing" simulation step: exactly what runs (the app
+    /// never invokes `sudo` for it).
     public func commandPreview(_ request: DDRequest) -> String {
-        let prefix = getuid() == 0 ? "" : "sudo "
-        return prefix + "dd " + arguments(for: request).joined(separator: " ")
+        return "dd " + arguments(for: request).joined(separator: " ")
     }
 
     func arguments(for request: DDRequest) -> [String] {

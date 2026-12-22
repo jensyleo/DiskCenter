@@ -42,8 +42,7 @@ public struct ImageService: Sendable {
         guard compression != .none else {
             return ddService.commandPreview(DDRequest(inputPath: sourceDevicePath, outputPath: destination.path))
         }
-        let prefix = getuid() == 0 ? "" : "sudo "
-        return "\(prefix)dd if=\(sourceDevicePath) bs=4m | \(compression.rawValue) -c > \(destination.path)"
+        return "dd if=\(sourceDevicePath) bs=4m | \(compression.rawValue) -c > \(destination.path)"
     }
 
     /// Copies `sourceDevicePath` (e.g. `/dev/rdisk4` or `/dev/rdisk4s2`) to
