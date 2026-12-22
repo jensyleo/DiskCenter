@@ -135,23 +135,30 @@ public struct DDService: Sendable {
         }
     }
 
-    /// Parses one `status=progress` line, e.g.
-    /// `1234567890 bytes transferred in 12.345 secs (99999999 bytes/sec)`.
+    /// Parses a `dd` transfer line. macOS uses two shapes: the live one from
+    /// `status=progress`, `4194304 bytes (4194 kB, 4096 KiB) transferred 1.001s,
+    /// 4188 kB/s`, and the final summary, `1234567890 bytes transferred in
+    /// 12.345 secs (99999999 bytes/sec)`.
     static func parseProgressLine(_ line: String) -> DDProgress? {
         let tokens = line.split(separator: " ", omittingEmptySubsequences: true)
-        guard tokens.count >= 5, tokens[1] == "bytes", tokens[2] == "transferred" else { return nil }
-        guard let bytes = Int64(tokens[0]) else { return nil }
-        guard let seconds = Double(tokens[4]) else { return nil }
+        guard tokens.count >= 4, tokens[1] == "bytes",
+              let bytes = Int64(tokens[0]),
+              let marker = tokens.firstIndex(of: "transferred"), marker + 1 < tokens.count
+        else { return nil }
 
-        // The rate is split across two tokens by the space inside the
-        // parenthetical, e.g. "(99999999" "bytes/sec)" — find the one that
-        // opens the parenthesis, not the one that closes it.
-        var bytesPerSecond: Double?
-        if let rateToken = tokens.first(where: { $0.hasPrefix("(") }) {
-            let digits = rateToken.drop { $0 == "(" }.prefix { $0.isNumber || $0 == "." }
-            bytesPerSecond = Double(digits)
-        }
-        return DDProgress(bytesTransferred: bytes, secondsElapsed: seconds, bytesPerSecond: bytesPerSecond)
+        var next = marker + 1
+        if tokens[next] == "in" { next += 1 }
+        guard next < tokens.count,
+              let seconds = Double(tokens[next].prefix { $0.isNumber || $0 == "." })
+        else { return nil }
+        // The summary states the rate as "(N bytes/sec)"; the live line only
+        // rounds it, so it is computed from the exact byte count there.
+        let stated = tokens.first { $0.hasPrefix("(") && $0.dropFirst().allSatisfy(\.isNumber) }
+            .flatMap { Double($0.dropFirst()) }
+        return DDProgress(
+            bytesTransferred: bytes, secondsElapsed: seconds,
+            bytesPerSecond: stated ?? (seconds > 0 ? Double(bytes) / seconds : nil)
+        )
     }
 }
 
