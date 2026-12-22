@@ -153,8 +153,11 @@ public struct DDService: Sendable {
         else { return nil }
         // The summary states the rate as "(N bytes/sec)"; the live line only
         // rounds it, so it is computed from the exact byte count there.
-        let stated = tokens.first { $0.hasPrefix("(") && $0.dropFirst().allSatisfy(\.isNumber) }
-            .flatMap { Double($0.dropFirst()) }
+        // Only "(N bytes/sec)" counts: the live line also opens a parenthesis,
+        // "(205 MB, …)", which is a size and not a rate.
+        let stated = tokens.indices.dropLast()
+            .first { tokens[$0].hasPrefix("(") && tokens[$0 + 1] == "bytes/sec)" }
+            .flatMap { Double(tokens[$0].dropFirst()) }
         return DDProgress(
             bytesTransferred: bytes, secondsElapsed: seconds,
             bytesPerSecond: stated ?? (seconds > 0 ? Double(bytes) / seconds : nil)
